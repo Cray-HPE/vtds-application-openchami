@@ -26,7 +26,9 @@
 from ipaddress import ip_network
 from os.path import dirname
 from os.path import join as path_join
+from pathlib import PurePath
 import re
+from shutil import rmtree
 from tempfile import NamedTemporaryFile
 from jinja2 import filters
 from yaml import (
@@ -51,6 +53,14 @@ from . import (
     test_file_source,
     test_file_dest,
 )
+
+# Where the deployment user's home is on the management node, the
+# default name of the directory the deployment tool captures files into
+# and the name of the directory in the build tree where the captured
+# files are kept.
+DEPLOY_USER_HOME = "/home/rocky"
+DEFAULT_CAPTURE_DIRECTORY = "captured-deployment-files"
+CAPTURED_FILES_DIR = "captured-files"
 
 
 # Set up a Jinja2 custom filter that translates a complex object to
@@ -293,6 +303,52 @@ class Application(ApplicationAPI):
                     "validation error: OpenCHAMI layer configuration "
                     "discovery network '%s' has no RedFish password" % name
                 )
+
+    def __capture_settings(self):
+        """Return the deployment capture settings from the
+        configuration with defaults filled in.
+
+        """
+        capture = self.config.get('deployment', {}).get('capture', None)
+        capture = {} if capture is None else capture
+        return {
+            'manifest_files': capture.get('manifest_files', True),
+            'service_logs': capture.get('service_logs', True),
+            'directory': capture.get(
+                'directory', DEFAULT_CAPTURE_DIRECTORY
+            ),
+        }
+
+    def __validate_capture(self):
+        """Make sure the deployment capture settings are legal.
+
+        """
+        capture = self.config.get('deployment', {}).get('capture', None)
+        if capture is not None and not isinstance(capture, dict):
+            raise ContextualError(
+                "validation error: 'deployment.capture' in the application "
+                "configuration must be a dictionary"
+            )
+        settings = self.__capture_settings()
+        for name in ('manifest_files', 'service_logs'):
+            if not isinstance(settings[name], bool):
+                raise ContextualError(
+                    "validation error: 'deployment.capture.%s' in the "
+                    "application configuration must be 'true' or "
+                    "'false'" % name
+                )
+        directory = settings['directory']
+        if (
+                not isinstance(directory, str) or
+                not directory or
+                PurePath(directory).is_absolute() or
+                '..' in PurePath(directory).parts
+        ):
+            raise ContextualError(
+                "validation error: 'deployment.capture.directory' in the "
+                "application configuration must be a non-empty relative "
+                "path with no '..' elements"
+            )
 
     def __validate_tests(self):
         """Make sure all tests are well formed. Each test must specify
@@ -1016,6 +1072,7 @@ class Application(ApplicationAPI):
 
         """
         deployment = self.config.get('deployment', {})
+        deployment['capture'] = self.__capture_settings()
         return deployment
 
     def __tpl_data(self):
@@ -1152,6 +1209,44 @@ class Application(ApplicationAPI):
                     cmd = "%s {{ blade_class }} {{ instance }}" % dest
                     info_msg("running '%s' on host-blade(s)" % cmd)
                 connections.run_command(cmd, "run-%s-on" % tag)
+
+    def __retrieve_captured_files(self, connections, host_node_class):
+        """Copy the files captured by the deployment tool on the
+        management node into the 'captured-files' directory of the
+        application build tree. This runs after a failed deployment as
+        well as a successful one, so failures here are reported as
+        warnings and never raised.
+
+        """
+        capture = self.__capture_settings()
+        if self.deploy_mode != 'quadlet' or not (
+                capture['manifest_files'] or capture['service_logs']
+        ):
+            return
+        remote_dir = path_join(DEPLOY_USER_HOME, capture['directory'])
+        local_dir = path_join(self.build_dir, CAPTURED_FILES_DIR)
+        try:
+            connections.run_command(
+                "test -d %s" % remote_dir, "check-captured-files-on"
+            )
+            # Remove any earlier capture so that the copy creates
+            # 'local_dir' itself instead of nesting inside of it.
+            rmtree(local_dir, ignore_errors=True)
+            info_msg(
+                "retrieving captured deployment files '%s' to '%s'" % (
+                    remote_dir, local_dir
+                )
+            )
+            connection = connections.list_connections(host_node_class)[0]
+            connection.copy_from(
+                remote_dir, local_dir,
+                recurse=True, logname="retrieve-captured-files-from"
+            )
+        except (ContextualError, IndexError, OSError) as err:
+            warning_msg(
+                "unable to retrieve captured deployment files from '%s' "
+                "on the host node - %s" % (remote_dir, str(err))
+            )
 
     def __suppress_test(self, connections, test_name):
         """Run a suppressed test script that will cause test results
@@ -1479,6 +1574,7 @@ class Application(ApplicationAPI):
         self.__validate_host_info()
         self.__validate_cluster_info()
         self.__validate_discovery_networks()
+        self.__validate_capture()
         self.__validate_tests()
 
     def deploy(self):
@@ -1509,7 +1605,10 @@ class Application(ApplicationAPI):
         virtual_nodes = self.stack.get_cluster_api().get_virtual_nodes()
         host_node_class = self.config.get('host', {}).get('node_class')
         with virtual_nodes.ssh_connect_nodes([host_node_class]) as connections:
-            self.__deploy_files(connections, management_node_files)
+            try:
+                self.__deploy_files(connections, management_node_files)
+            finally:
+                self.__retrieve_captured_files(connections, host_node_class)
 
         # Run the set of enabled tests, if any, on the management node
         with virtual_nodes.ssh_connect_nodes([host_node_class]) as connections:
