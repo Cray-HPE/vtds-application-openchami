@@ -24,6 +24,10 @@
 # host mode clusters, template that here.
 
 deployment_mode: cluster
+capture:
+  manifest_files: {{ deployment.capture.manifest_files | lower }}
+  service_logs: {{ deployment.capture.service_logs | lower }}
+  directory: "{{ deployment.capture.directory }}"
 bmcs:
 {%- for xname, bmc_info in bmcs.items() %}
   {{ xname }}:

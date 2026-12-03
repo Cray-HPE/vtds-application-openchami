@@ -64,6 +64,29 @@ application:
       # The 'overlays' list contains a list of URLs for deployment tool
       # configuration overlay files to be applied for this cluster.
       overlays: []
+    # The 'capture' section controls capturing of files from the
+    # deployment of OpenCHAMI (in 'quadlet' mode) on the management
+    # node, whether the deployment succeeds or fails. The deployment
+    # tool collects the files in a directory in the home directory of
+    # the deployment user and this layer copies them into the
+    # 'captured-files' directory of the application layer build tree
+    # (vtds-build/application/captured-files) at the end of
+    # deployment. The settings are passed through to the deployment
+    # tool configuration.
+    capture:
+      # 'manifest_files' controls whether the deployment tool captures
+      # the generated / installed files of its manifest that are
+      # configured to allow capture. Files not allowed to be captured
+      # are replaced by a placeholder explaining that.
+      manifest_files: true
+      # 'service_logs' controls whether the deployment tool captures the
+      # journalctl logs of 'openchami.target' and its dependencies in
+      # the 'service-logs' sub-directory.
+      service_logs: true
+      # 'directory' is the name of the directory, relative to the home
+      # directory of the deployment user on the management node, where
+      # the deployment tool puts captured files.
+      directory: captured-deployment-files
   # The host block identifies the Virtual Network on which OpenCHAMI is
   # hosted and the Virtual Node class whose instances will run
   # OpenCHAMI. Deployment will be done to all nodes in that class (for a
