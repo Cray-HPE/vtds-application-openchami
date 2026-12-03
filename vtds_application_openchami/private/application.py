@@ -338,9 +338,10 @@ class Application(ApplicationAPI):
                     "'false'" % name
                 )
         directory = settings['directory']
+        safe_capture_dir_re = re.compile(r'[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*')
         if (
                 not isinstance(directory, str) or
-                not directory or
+                not safe_capture_dir_re.fullmatch(directory) or
                 PurePath(directory).is_absolute() or
                 '..' in PurePath(directory).parts
         ):
