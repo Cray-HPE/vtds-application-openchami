@@ -8,8 +8,8 @@ using procedures derived from the
 ## Description
 
 This is an Application Layer implementation for vTDS that contains the
-code and base configuration needed to deploy a Quadlet based
-deployment of the OpenCHAMI control plane onto a mmanagement node and
+code and base configuration needed to deploy a Quadlet-based
+deployment of the OpenCHAMI control plane onto a management node and
 set of managed (compute) nodes onto vTDS Virtual Blades, using vTDS
 Virtual Nodes and a procedure derived from the [2025 OpenCHAMI
 Tutorial](https://github.com/OpenCHAMI/tutorial-2025), or,
@@ -34,10 +34,10 @@ The rest of the guide here assumes you are using the
 which uses the
 [GCP Provider Layer implementation](https://github.com/Cray-HPE/vtds-provider-gcp/blob/main/README.md),
 an
-[Ubuntu Virtual Blade based Platform Layer implementation](https://github.com/Cray-HPE/vtds-platform-ubuntu/blob/main/README.md),
+[Ubuntu Virtual Blade-based Platform Layer implementation](https://github.com/Cray-HPE/vtds-platform-ubuntu/blob/main/README.md),
 a
-[KVM Based Cluster Layer implementation](https://github.com/Cray-HPE/vtds-cluster-kvm/blob/main/README.md)
-, and this OpenCHAMI Application Layer implementation.
+[KVM-based Cluster Layer implementation](https://github.com/Cray-HPE/vtds-cluster-kvm/blob/main/README.md),
+and this OpenCHAMI Application Layer implementation.
 
 ### Prepare Your System to Run vTDS Commands
 
@@ -55,13 +55,13 @@ principals and roles. That work is described in the
 Start there to make sure you have all those pieces set up. With the
 exception of logging into GCP to make sure the vTDS tools will have
 access to GCP, which is covered here too, all of the activities for
-the GCP Provider Layer are one time activities undertaken by either
+the GCP Provider Layer are one-time activities undertaken by either
 you or an administrator.
 
 ### Create a vTDS System Directory and Core Configuration
 
 The vTDS tool is easiest to use when you start in a directory that
-contains a core configuration file named `config.yaml`. This allow you
+contains a core configuration file named `config.yaml`. This allows you
 to use simple commands with no command line options to build your
 OpenCHAMI cluster. These instructions assume you are following that
 approach. For this we are going to use the canned
@@ -89,7 +89,7 @@ the following:
   configurations:
   - type: git
     metadata:
-      # This brings in your organization specific settings needed to
+      # This brings in your organization-specific settings needed to
       # build a project on GCP.
       repo: git@github.com:Cray-HPE/vtds-configs.git
       version: main
@@ -105,9 +105,9 @@ this:
   configurations:
   - type: git
     metadata:
-      # This brings in your organization specific settings needed to
+      # This brings in your organization-specific settings needed to
       # build a project on GCP.
-      repo: git@github.com:mycompany/OpenCHAMI-onvTDS.git
+      repo: git@github.com:mycompany/OpenCHAMI-on-vTDS.git
       version: main
       path: provider-gcp-organization.yaml
 ```
@@ -118,7 +118,7 @@ The last core configuration step that you need to do is to change the
 name your vTDS cluster will be given when it is created to something
 unique to you. For example, you might want to name it using your name
 as part of the name. Names for vTDS clusters on the GCP provider are
-reqtricted to lowercase letters, numerals, and dashes
+restricted to lowercase letters, numerals, and dashes
 ('-') and are limited to 25 characters, including an organization name
 prefix that will be added by vTDS. Make sure your name fits in that
 space.
@@ -175,7 +175,7 @@ the final configuration is by running:
 
 ```vtds show_config > full_config.yaml```
 
-and then looking at the contents of`full_config.yaml`. Pay particular
+and then looking at the contents of `full_config.yaml`. Pay particular
 attention to the things you set in your core configuration (the
 `provider.project.base_name` setting and all of the Provider
 organization settings as well as the sources of your configurations).
@@ -199,7 +199,7 @@ OpenCHAMI on vTDS system is deployed and ready for use.
 
 ### Log Into Your Virtual Node
 
-Logging into your virtual node is a three step process. First you need to find out the name of your vTDS system. You can do this with the following command:
+Logging into your virtual node is a three-step process. First, you need to find out the name of your vTDS system. You can do this with the following command:
 
 ```
 gcloud projects list | grep <your-system basename>
@@ -221,7 +221,7 @@ Virtual Blade will be a GCP instance and it will be called
 gcloud compute --project hpe-openchami-tilly-3724 ssh --tunnel-through-iap root@host-blade-001
 ```
 
-Third you need to log into the management Virtual Node from the
+Third, you need to log into the management Virtual Node from the
 Virtual Blade using SSH. Again, if you did not change the Cluster
 Layer configuration, then that Virtual Node is named `management-001`:
 
@@ -229,7 +229,7 @@ Layer configuration, then that Virtual Node is named `management-001`:
 ssh management-001
 ```
 
-You are now on the your OpenCHAMI node with OpenCHAMI running locally.
+You are now on your OpenCHAMI node with OpenCHAMI running locally.
 
 ### Remove Your vTDS Cluster
 
@@ -248,9 +248,9 @@ section outlines some settings you might want to make on your system.
 
 #### Adding Compute Virtual Nodes
 
-By default, OpenCHAMI on vTDS has no actual compute nodes.  OpenCHAMI
+By default, OpenCHAMI on vTDS has no actual compute nodes. OpenCHAMI
 on vTDS supports "real" compute nodes implemented as vTDS Virtual
-Nodes and managed by their own RedFish server(s) that run on the
+Nodes and managed by their own Redfish server(s) that run on the
 respective vTDS Virtual Blade(s). Up to 4 compute Virtual Nodes are
 available simply by editing this section of the standard Core
 Configuration file:
@@ -264,7 +264,7 @@ cluster:
     compute_node:
       # A node count of 0 prevents compute nodes from being
       # created. This is the simplest version of OpenCHAMI and will use
-      # the RIE RedFish emulator to simulate the existence of compute
+      # the RIE Redfish emulator to simulate the existence of compute
       # nodes. This can be increased to four for every virtual blade in
       # the cluster.
       node_count: 0
@@ -328,7 +328,7 @@ rocky` to become `rocky`. This user is the user that is set up to
 interact with OpenCHAMI through the `ochami` CLI and to manage S3 and
 registry storage.
 
-To obtain an auth token for use with `ochami` use the built-in
+To obtain an auth token for use with `ochami`, use the built-in
 `get-ochami-token` shell function that vTDS provides.
 
 #### Compute Node Host Names
@@ -370,8 +370,8 @@ will log you in as the `root` user on the first compute node.
 
 #### Redfish Hostnames
 
-OpenCHAMI on vTDS provides RedFish control of managed nodes via a
-RedFish server running on the Virtual Blades. The virtual blades are
+OpenCHAMI on vTDS provides Redfish control of managed nodes via a
+Redfish server running on the Virtual Blades. The virtual blades are
 named using their XNAMEs and host the following managed nodes:
 
 | Virtual Blade XNAME | Managed Nodes |
@@ -379,19 +379,19 @@ named using their XNAMEs and host the following managed nodes:
 | x0c0s0b0 | nid-001 through nid-004 |
 | x0c0s0b1 | nid-005 through nid-008 |
 | x0c0s0b2 | nid-009 through nid-012 |
-| x0c0s0b3 | nid-0013 through nid-016 |
+| x0c0s0b3 | nid-013 through nid-016 |
 
 When logged into the management node as the `rocky` user you can use
-some built-in shell functions to manipulate the nodes via RedFish curl
+some built-in shell functions to manipulate the nodes via Redfish curl
 commands:
 
-- `restart-node <node-XNAME> <blade-XNAME>` uses the RedFish
+- `restart-node <node-XNAME> <blade-XNAME>` uses the Redfish
   `ForceRestart` operation to reset a managed node.
 
-- `power-on-node <node-XNAME> <blade-XNAME>` uses the RedFish `On`
+- `power-on-node <node-XNAME> <blade-XNAME>` uses the Redfish `On`
   operation to power on a managed node.
 
-- `power-off-node <node-XNAME> <blade-XNAME>` uses the RedFish `ForceOff`
+- `power-off-node <node-XNAME> <blade-XNAME>` uses the Redfish `ForceOff`
   operation to power off a managed node.
 
 For example:
