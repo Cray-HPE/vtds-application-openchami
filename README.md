@@ -14,9 +14,15 @@ set of managed (compute) nodes onto vTDS Virtual Blades, using vTDS
 Virtual Nodes and a procedure derived from the [2025 OpenCHAMI
 Tutorial](https://github.com/OpenCHAMI/tutorial-2025), or,
 alternatively, to deploy a bare management node that has been prepared
-to allow users to follow the 2025 OpenCHAMI Tutorial manually. This
-latter system also has compute nodes defined, but they are not started
-upon deployment.
+to allow users to follow the 2025 OpenCHAMI Tutorial manually. The
+deployment type is selected by the `application.deployment.mode`
+setting, which is `quadlet` in the standard configuration and can be
+set to `bare` for the manually deployed system. In `bare` mode,
+OpenCHAMI itself is not deployed. The compute nodes are still defined,
+but the deployment does not start them. They are started only when
+the OpenCHAMI tutorial steps that start them are carried out. In
+`quadlet` mode, the deployment tool runs as part of the deployment
+and starts the compute nodes.
 
 For an overview of vTDS see the
 [vTDS Core Description](https://github.com/Cray-HPE/vtds-core/blob/main/README.md)
@@ -44,7 +50,10 @@ and this OpenCHAMI Application Layer implementation.
 Follow the instructions in the
 [vTDS Core Getting Started guide](https://github.com/Cray-HPE/vtds-core/blob/main/README.md#getting-started-with-vtds)
 to install the required software and create a Python virtual
-environment to work in.
+environment to work in. This Application Layer implementation requires
+Python 3.9 or later. The standard configuration pulls the vTDS layers
+and configurations from GitHub using SSH URLs, so your GitHub account
+must be set up with SSH access.
 
 ### Set up GCP Layer Implementation Prerequisites and Configs
 
@@ -86,6 +95,7 @@ Next, edit your core configuration with your favorite editor, and change
 the following:
 
 ```
+core:
   configurations:
   - type: git
     metadata:
@@ -102,6 +112,7 @@ called `provider-gcp-organization.yaml` you would have something like
 this:
 
 ```
+core:
   configurations:
   - type: git
     metadata:
@@ -197,6 +208,10 @@ some output, including some INFO messages that might look
 surprising. If it ends without producing an ERROR message, your
 OpenCHAMI on vTDS system is deployed and ready for use.
 
+In `quadlet` mode, files and logs from the OpenCHAMI deployment are
+captured whether the deployment succeeds or fails. See
+[Captured Deployment Files and Logs](#captured-deployment-files-and-logs).
+
 ### Log Into Your Virtual Node
 
 Logging into your virtual node is a three-step process. First, you need to find out the name of your vTDS system. You can do this with the following command:
@@ -211,6 +226,10 @@ So, for example, if your base name was `openchami-tilly`:
 $ gcloud projects list | grep openchami-tilly
 hpe-openchami-tilly-3724     hpe-openchami-tilly         414054220815
 ```
+
+The project ID is your base name prefixed with the organization name
+from your organization configuration overlay (`hpe` here) and followed
+by a short random suffix.
 
 Second, you need to log into the virtual blade where the node
 resides. If you did not change the Provider Layer configuration, that
@@ -238,7 +257,52 @@ and make sure you have your virtual environment activated
 (above). Also make sure you are in the directory for your vTDS cluster
 (in the example `~/openchami`). Then you can run the `vtds remove`
 command and it will release all of the resources assigned to your vTDS
-system.
+system. If `vtds remove` fails, see the "Known Failures and Workarounds"
+section of the
+[GCP Provider Layer Implementation README](https://github.com/Cray-HPE/vtds-provider-gcp/blob/main/README.md#known-failures-and-workarounds).
+
+### Captured Deployment Files and Logs
+
+In `quadlet` mode, the deployment tool collects the files that
+OpenCHAMI was deployed from, together with the logs of the services that
+were deployed, in a directory in the home directory of the deployment
+user on the management node. When the deployment finishes, whether it
+succeeded or failed, this layer copies that directory into your vTDS
+build tree at:
+
+```
+vtds-build/application/captured-files
+```
+
+This makes it possible to inspect a failed deployment after the fact.
+The captured content has two parts:
+
+- Manifest files: the generated and installed files used to deploy
+  OpenCHAMI, in a directory tree that mirrors their locations on the
+  management node's root file system. A file that is configured not to
+  be captured is replaced by a placeholder file explaining that.
+- Service logs: the `journalctl` logs of `openchami.target` and the
+  services it depends on, in a `service-logs` sub-directory.
+
+Capture is controlled by the `application.deployment.capture` settings,
+all of which are shown here with their default values:
+
+```
+application:
+  deployment:
+    capture:
+      manifest_files: true
+      service_logs: true
+      directory: captured-deployment-files
+```
+
+`manifest_files` and `service_logs` turn each kind of capture on or off.
+`directory` is the name of the directory, relative to the home
+directory of the deployment user on the management node, where the
+deployment tool collects the files. Which individual manifest files may
+be captured is a setting of the deployment tool's manifest, which can be
+changed using deployment tool configuration overlays
+(`application.deployment.deployment_tool.overlays`).
 
 ### Changing the Standard Configuration
 
@@ -248,11 +312,11 @@ section outlines some settings you might want to make on your system.
 
 #### Adding Compute Virtual Nodes
 
-By default, OpenCHAMI on vTDS has no actual compute nodes. OpenCHAMI
-on vTDS supports "real" compute nodes implemented as vTDS Virtual
-Nodes and managed by their own Redfish server(s) that run on the
-respective vTDS Virtual Blade(s). Up to 4 compute Virtual Nodes are
-available simply by editing this section of the standard Core
+By default, the standard configuration of OpenCHAMI on vTDS creates 4
+"real" compute nodes implemented as vTDS Virtual Nodes and managed by
+their own Redfish server(s) (the Sushy Tools emulator) that run on the
+respective vTDS Virtual Blade(s). You can change the number of compute
+Virtual Nodes by editing this section of the standard Core
 Configuration file:
 
 ```
@@ -262,31 +326,36 @@ cluster:
       # A node count of 1 creates a single management node.
       node_count: 1
     compute_node:
-      # A node count of 0 prevents compute nodes from being
-      # created. This is the simplest version of OpenCHAMI and will use
-      # the RIE Redfish emulator to simulate the existence of compute
-      # nodes. This can be increased to four for every virtual blade in
-      # the cluster.
-      node_count: 0
+      # A node count of 4 creates 4 virtual compute nodes running on the
+      # same Virtual Blade (GCP instance) as the management node, which
+      # provides a good minimal environment for an end-to-end test of
+      # creating, booting, initializing, and power managing compute
+      # nodes. Larger node counts require more Virtual Blades.
+      node_count: 4
 ```
 
-and setting the value of `node_count` under `compute_node` to a value
-1 through 4. All of these compute nodes will run on the same virtual
-blade as the management node (where your OpenCHAMI software is
-running).
+Setting the value of `node_count` under `compute_node` to 0 creates no
+compute nodes. A value of 1 through 4 creates that many compute nodes,
+all running on the same Virtual Blade as the management node (where
+your OpenCHAMI software is running).
 
 A Virtual Blade in the standard configuration of OpenCHAMI on vTDS
 supports up to 4 compute nodes and up to 1 management node. If you
 want more than 4 compute nodes, you will need to increase the number
 of Virtual Blades in your system by 1 for every 4 additional compute
-nodes you need (up to 4 virtual blades and 16 virtual nodes). You can
-do this by adjusting this section of the Core Configuration file:
+nodes you need. The standard Provider Layer configuration also
+provides a `compute-blade` Virtual Blade class (with a count of 0 by
+default) that can host compute nodes on blades separate from the
+management node. The Provider Layer configuration describes how to use
+it and the number of compute nodes it supports. You can add
+`host-blade` Virtual Blades by adjusting this section of the Core
+Configuration file:
 
 ```
   virtual_blades:
     host-blade:
       # A count of 1 is sufficient to build a system on a single blade
-      # with 1 management node (ochami-001) and up to four compute nodes
+      # with 1 management node (management-001) and up to four compute nodes
       # (compute-001, compute-002, compute-003, compute-004).
       #
       # For more compute nodes, increase the number of blades by one for
@@ -306,7 +375,7 @@ Blades:
   virtual_blades:
     host-blade:
       # A count of 1 is sufficient to build a system on a single blade
-      # with 1 management node (ochami-001) and up to four compute nodes
+      # with 1 management node (management-001) and up to four compute nodes
       # (compute-001, compute-002, compute-003, compute-004).
       #
       # For more compute nodes, increase the number of blades by one for
@@ -328,8 +397,11 @@ rocky` to become `rocky`. This user is the user that is set up to
 interact with OpenCHAMI through the `ochami` CLI and to manage S3 and
 registry storage.
 
-To obtain an auth token for use with `ochami`, use the built-in
-`get-ochami-token` shell function that vTDS provides.
+To obtain an auth token for use with `ochami`, use the
+`get-ochami-token` shell function. This function and the
+`restart-node`, `power-on-node` and `power-off-node` functions
+described below are provided by the OpenCHAMI deployment tool
+([deploy-release-quadlet](https://github.com/openchami/deploy-release-quadlet)).
 
 #### Compute Node Host Names
 
@@ -354,8 +426,9 @@ Your compute nodes will have both XNAMEs and NID names in the following pattern:
 | x2000c0s0b3n2 | nid-015 |
 | x2000c0s0b3n3 | nid-016 |
 
-You can reach them as the `rocky` user on the management node using
-SSH to either the `root` user or the `testuser` user. For example,
+Logged in as the `rocky` user on the management node, you can reach
+the compute nodes using SSH to either the `root` user or the `testuser`
+user. For example,
 
 ```
 $ ssh root@nid-001
@@ -366,7 +439,8 @@ or
 $ ssh root@x2000c0s0b0n0
 ```
 
-will log you in as the `root` user on the first compute node.
+will log you in as the `root` user on the first compute node. Use
+`testuser@nid-001` to log in as `testuser`.
 
 #### Redfish Hostnames
 
@@ -376,10 +450,10 @@ named using their XNAMEs and host the following managed nodes:
 
 | Virtual Blade XNAME | Managed Nodes |
 |---|---|
-| x0c0s0b0 | nid-001 through nid-004 |
-| x0c0s0b1 | nid-005 through nid-008 |
-| x0c0s0b2 | nid-009 through nid-012 |
-| x0c0s0b3 | nid-013 through nid-016 |
+| x2000c0s0b0 | nid-001 through nid-004 |
+| x2000c0s0b1 | nid-005 through nid-008 |
+| x2000c0s0b2 | nid-009 through nid-012 |
+| x2000c0s0b3 | nid-013 through nid-016 |
 
 When logged into the management node as the `rocky` user you can use
 some built-in shell functions to manipulate the nodes via Redfish curl
